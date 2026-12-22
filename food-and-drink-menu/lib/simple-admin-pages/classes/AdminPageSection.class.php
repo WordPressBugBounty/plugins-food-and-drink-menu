@@ -22,6 +22,7 @@ class sapAdminPageSection_2_7_4 {
 	public $disabled = false; // whether a setting should be disabled
 	public $ultimate_needed; // whether a the ultimate version of a plugin is needed for this section
 	public $disabled_image; // image to overlay when a section is disabled
+	public $disabled_message; // reason a section is disabled when no upgrade is needed
 	public $purchase_link; // link to purchase, when a section is disabled
 	public $tutorial_yt_id; // optional ID of a YouTube tutorial for this section
 	public $show_submit_button; // whether or not to display options save button
@@ -139,7 +140,10 @@ class sapAdminPageSection_2_7_4 {
 		<?php
 		endif;
 
-		if ( $this->disabled and isset($this->disabled_image) ) {
+		if ( $this->disabled && ! empty( $this->disabled_message ) ) {
+			echo '<div class="sap-premium-options-table-overlay"><div class="section-disabled"><p>'
+				. esc_html( $this->disabled_message ) . '</p></div></div>';
+		} elseif ( $this->disabled && isset( $this->disabled_image ) ) {
 
 		?>
 

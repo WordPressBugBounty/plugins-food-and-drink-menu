@@ -133,5 +133,8 @@ function loadLighbox(post_id, callback = undefined) {
 		if ( typeof fdm_set_add_to_cart_actions == "function" ) { 
 			fdm_set_add_to_cart_actions();
 		}
+	}).fail(function() {
+		jQuery('.fdm-details-div').addClass('fdm-hidden');
+		jQuery('.fdm-details-div-content').empty();
 	});
 }

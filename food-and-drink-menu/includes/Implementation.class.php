@@ -5,7 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /** Local implementation availability; licensing remains in fdmPermissions. */
 class fdmImplementation {
-	const API_VERSION = 1;
+	const API_VERSION = 2;
 	private $contract = array();
 	private $diagnostic = 'helper_missing';
 	private $initialized = false;
@@ -67,12 +67,15 @@ class fdmImplementation {
 		$this->contract = $contract;
 		try {
 			$booted = call_user_func( $contract['bootstrap'] );
+			$reason = true !== $booted && $this->callback_accepts( $contract['bootstrap_diagnostic'] ?? null, 0 )
+				? call_user_func( $contract['bootstrap_diagnostic'] ) : '';
 		} catch ( Throwable $exception ) {
 			$booted = false;
+			$reason = '';
 		}
 		if ( true !== $booted ) {
 			$this->contract = array();
-			$this->diagnostic = 'bootstrap_failed';
+			$this->diagnostic = in_array( $reason, array( 'manifest_invalid', 'files_missing', 'files_modified' ), true ) ? $reason : 'bootstrap_failed';
 			return;
 		}
 		$this->diagnostic = 'ready';
@@ -139,12 +142,12 @@ class fdmImplementation {
 			}
 		}
 		foreach ( $contract['services'] as $service => $callback ) {
-			if ( ! in_array( $service, array( 'styles', 'item', 'filtering', 'import', 'export', 'ordering', 'table_context' ), true )
+			if ( ! in_array( $service, array( 'styles', 'item', 'filtering', 'import', 'export', 'ordering', 'table_context', 'branches' ), true )
 				|| ! $this->callback_accepts( $callback, 1 ) ) {
 				return false;
 			}
 		}
-		if ( count( $contract['services'] ) !== 7 ) {
+		if ( count( $contract['services'] ) !== 8 ) {
 			$this->diagnostic = 'module_incomplete';
 			return false;
 		}
@@ -168,7 +171,7 @@ class fdmImplementation {
 		if ( ! $this->available( $service ) || ! is_array( $request ) ) {
 			return new WP_Error( 'fdm_implementation_unavailable', __( 'This feature requires a compatible FSP Premium Helper installation.', 'food-and-drink-menu' ) );
 		}
-		$capabilities = array( 'styles' => 'styling', 'item' => 'premium', 'filtering' => 'filtering', 'import' => 'import', 'export' => 'export', 'ordering' => 'ordering', 'table_context' => 'ordering' );
+		$capabilities = array( 'styles' => 'styling', 'item' => 'premium', 'filtering' => 'filtering', 'import' => 'import', 'export' => 'export', 'ordering' => 'ordering', 'table_context' => 'ordering', 'branches' => 'ordering' );
 		if ( ! $this->can_execute( $capabilities[ $service ] ) ) {
 			return new WP_Error( 'fdm_paid_access_required', __( 'Verified paid access is required.', 'food-and-drink-menu' ) );
 		}
@@ -177,6 +180,19 @@ class fdmImplementation {
 
 	public function diagnostic() {
 		return $this->diagnostic;
+	}
+
+	/** Explain a local implementation failure only when this feature is licensed. */
+	public function feature_repair_message( $capability ) {
+		global $fdm_controller;
+		if ( ! $fdm_controller->permissions->check_permission( $capability ) || $this->can_execute( $capability ) ) {
+			return '';
+		}
+		return sprintf(
+			/* translators: %s is a diagnostic code for support. */
+			__( 'Your license includes this feature. Update or reinstall a compatible FSP Premium Helper to restore it. Diagnostic code %s.', 'food-and-drink-menu' ),
+			$this->diagnostic
+		);
 	}
 
 	/** Late class collisions may only suspend the module, never grant access. */
@@ -224,7 +240,11 @@ class fdmImplementation {
 			return;
 		}
 		echo '<div class="notice notice-warning is-dismissible fdm-implementation-notice"><p>'
-			. esc_html__( 'Restaurant Menu paid implementation files are unavailable or incompatible. Update or repair FSP Premium Helper. Free menus and saved data remain available; this is not a license-validation failure.', 'food-and-drink-menu' )
+			. esc_html( sprintf(
+				/* translators: %s is a diagnostic code for support. */
+				__( 'Restaurant Menu’s paid features require a working FSP Premium Helper installation. Update or reinstall the Helper. Free menus and saved data remain available. Diagnostic code %s.', 'food-and-drink-menu' ),
+				$this->diagnostic
+			) )
 			. '</p></div>';
 	}
 }

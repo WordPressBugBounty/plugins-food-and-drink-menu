@@ -110,12 +110,15 @@ class fdmViewItem extends fdmView {
 			return;
 		}
 
-		add_filter( 'fdm_menu_item_classes', array( $this, 'fdmp_add_item_classes' ), 10, 2 );
-
 		// Gather data if it's not already set
-		if ( !isset( $this->title ) ) {
+		if ( ! isset( $this->title ) || empty( $this->post ) ) {
 			$this->load_item();
 		}
+		if ( empty( $this->post ) || post_password_required( $this->post ) ) {
+			return;
+		}
+
+		add_filter( 'fdm_menu_item_classes', array( $this, 'fdmp_add_item_classes' ), 10, 2 );
 
 		// Define css classes to add to this menu item
 		$classes = array( 'fdm-item' );
@@ -260,6 +263,14 @@ class fdmViewItem extends fdmView {
 			return;
 		}
 
+		// Resolve the actual post first so translations use their own password.
+		if ( empty( $this->post ) ) {
+			$this->get_this_post();
+		}
+		if ( empty( $this->post ) || post_password_required( $this->post ) ) {
+			return;
+		}
+
 		// If no title is set, we need to gather the core post data first
 		if ( empty( $this->title ) ) {
 			$this->get_data_from_post();
@@ -356,7 +367,7 @@ class fdmViewItem extends fdmView {
 			$this->get_this_post();
 		}
 
-		if ( !empty( $this->post ) ) {
+		if ( ! empty( $this->post ) && ! post_password_required( $this->post ) ) {
 			$this->title = $this->post->post_title;
 			$this->content = do_shortcode( wpautop($this->post->post_content) );
 
@@ -393,7 +404,9 @@ class fdmViewItem extends fdmView {
 	public function get_automatic_related_items() {
 		global $fdm_controller;
 		if ( ! $fdm_controller->permissions->can_execute( 'related_items' ) ) return array();
-		return fdmPremiumItem::get_automatic_related_items( $this );
+		return array_filter( fdmPremiumItem::get_automatic_related_items( $this ), static function ( $post ) {
+			return $post instanceof WP_Post && ! post_password_required( $post );
+		} );
 	}
 
 	/**
@@ -403,7 +416,9 @@ class fdmViewItem extends fdmView {
 	public function get_manual_related_items() {
 		global $fdm_controller;
 		if ( ! $fdm_controller->permissions->can_execute( 'related_items' ) ) return array();
-		return fdmPremiumItem::get_manual_related_items( $this );
+		return array_filter( fdmPremiumItem::get_manual_related_items( $this ), static function ( $post ) {
+			return $post instanceof WP_Post && ! post_password_required( $post );
+		} );
 	}
 
 	/**

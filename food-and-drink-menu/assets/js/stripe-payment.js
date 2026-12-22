@@ -52,6 +52,9 @@ jQuery(document).ready(function($) {
 	
 			var data = jQuery.param({
 				permalink: permalink,
+			branch_id: fdm_get_order_branch().id,
+			branch_menu_id: fdm_get_order_branch().menu,
+			branch_revision: fdm_get_order_branch().revision,
 				name: name,
 				email: email,
 				phone: phone,

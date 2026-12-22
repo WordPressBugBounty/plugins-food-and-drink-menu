@@ -3,9 +3,9 @@ Contributors: rustaurius
 Donate Link: https://www.etoilewebdesign.com/plugin-donations/
 Tags: restaurant, restaurant menu, food ordering, food menu, food delivery
 Requires at Least: 6.0
-Tested Up To: 7.1
+Tested Up To: 7.2
 Requires PHP: 8.0
-Stable tag: 2.8.1
+Stable tag: 2.9.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -238,7 +238,7 @@ For a list of specific features, see the description page here: [https://wordpre
 
 = Why are paid features unavailable after updating? =
 
-Menu 2.8.0 uses the paid implementation in compatible FSP Premium Helper 0.3.0. Update or repair both plugins. Saved settings, item metadata, table links and orders are retained. A missing implementation is separate from a license-validation failure. Free menus still work without Helper. Verify the pair on staging and keep a database/files backup before updating; do not remove saved keys to troubleshoot missing implementation files.
+Menu 2.9.0 requires FSP Premium Helper 0.4.0 for paid features. Pause ordering before updating either plugin, then verify the matched pair before reopening. Update or repair both plugins. Saved settings, item metadata, table links and orders are retained. A missing implementation is separate from a license-validation failure. Free menus still work without Helper. Verify the pair on staging and keep a database/files backup before updating; do not remove saved keys to troubleshoot missing implementation files.
 
 
 = How do I display my menu? =
@@ -309,19 +309,18 @@ This plugin includes a wpml-config.xml file which provides compatibility with th
 
 == Changelog ==
 
-= 2.8.1 (2026-11-26) =
-- **IMPORTANT: If you are using the premium or ultimate version of the plugin, please make sure you also update the FSP Premium Helper plugin to version 0.3.0.**
-- Update for premium helper compatibility. 
-
-= 2.8.0 (2026-11-25) =
-- **IMPORTANT NOTE: This is release 3 of a 4-part series. Full documentation for a number of the new features is not yet available, and will be added once the 4th update in the series is completed. Please delay updating until the final update round if documentation is required.**
-- **If you are using the premium or ultimate version, please make sure to also update the FSP Premium Helper plugin to version 0.3.0 at the same time.**
-- Several updates have been made to separate and streamline the functionality of the premium and ultimate versions via the FSP Premium Helper plugin.
-- Fixed a reported overload involving item specials and source details that was causing unresponsive site behaviour for a user.
+= 2.9.0 (2026-12-22) =
+- **If you are using the premium or ultimate version, please make sure to also update the FSP Premium Helper plugin to version 0.4.0 at the same time.**
+- Added optional ordering for multiple locations. You can share menus across branches and set separate ordering hours and notification recipients for each branch. Existing sites keep their current setup until you enable branches.
+  - Added checks at checkout to confirm that the items and prices match the selected location. Each order keeps its original branch and notification recipients.
+  - Added the option to assign table QR codes to a branch. You can keep existing codes when you first confirm the branch. Moving a table to another branch or page requires a new code.
+- Added a "Book a table" link to menus. Choose a default reservation page on your site or set a different page for a menu or branch.
+- Added branch filters to the order list, CSV exports and the Ultimate order API. Order exports now include the branch, fulfillment method, table and order status.
+- Added a Completed status for fulfilled orders. Staff can mark Ready orders as Completed in WordPress once online payments are verified or the order qualifies for offline completion.
 
 [See changelog for all versions](https://www.fivestarplugins.com/changelogs/food-and-drink-menu.txt).
 
 == Upgrade Notice ==
 
-= 2.8.0 =
-Several updates have been made to separate and streamline the functionality of the premium and ultimate versions via the FSP Premium Helper plugin. If you are using the premium or ultimate version, please make sure to also update the FSP Premium Helper plugin to version 0.3.0 at the same time.
+= 2.9.0 =
+If you are using the premium or ultimate version, please make sure to also update the FSP Premium Helper plugin to version 0.4.0 at the same time.

@@ -57,33 +57,21 @@ class fdmAjax {
 
 	public function display_menu_item_details() {
 		
-		$post_id = intval( $_POST['post_id'] );
+		$post_id = filter_var( $_POST['post_id'] ?? null, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+		$post = $post_id ? get_post( $post_id ) : null;
+		if ( ! $post || FDM_MENUITEM_POST_TYPE !== $post->post_type || 'publish' !== $post->post_status || post_password_required( $post ) ) {
+			wp_die( '', '', array( 'response' => 404 ) );
+		}
 
 		$item = new fdmViewItem( array( 'id' => $post_id ) );
-		$item->set_singular(true);
-		$output = $item->render();
+		$item->get_this_post();
+		if ( empty( $item->post ) || 'publish' !== $item->post->post_status || post_password_required( $item->post ) ) {
+			wp_die( '', '', array( 'response' => 404 ) );
+		}
+		$item->set_singular( true );
+		echo $item->render();
 
-		/*// Define the order to print the elements' HTML
-		$elements = array(
-			'image',
-			'title',
-			'price',
-			'content',
-			'custom_fields',
-			'related_items'
-		);
-
-		foreach ($elements as $element) {
-			$template = $item->find_template( $item->content_map[$element] );
-
-			if ( $template ) {
-				include( $template );
-			}
-		}*/
-
-		echo $output;
-
-		die();
+		wp_die();
 	}
 
 	public function add_item_to_cart() {

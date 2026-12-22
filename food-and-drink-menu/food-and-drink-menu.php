@@ -3,7 +3,7 @@
  * Plugin Name: Five Star Restaurant Menu and Food Ordering
  * Plugin URI: https://www.fivestarplugins.com/plugins/five-star-restaurant-menu/
  * Description: Restaurant menu and food ordering system that is easy to set up and integrates with any theme. Includes restaurant menu blocks and patterns.
- * Version: 2.8.1
+ * Version: 2.9.0
  * Requires at least: 6.0
  * Requires PHP: 8.0
  * Author: Five Star Plugins
@@ -50,9 +50,9 @@ class fdmFoodAndDrinkMenu {
 		define( 'FDM_PLUGIN_FNAME', plugin_basename( __FILE__ ) );
 		define( 'FDM_UPGRADE_URL', 'https://www.fivestarplugins.com/license-payment/?Selected=FDM&Quantity=1' );
 		define( 'FDM_TEMPLATE_DIR', 'fdm-templates' );
-		define( 'FDM_VERSION', '2.8.1' );
+		define( 'FDM_VERSION', '2.9.0' );
 		define( 'FDM_FSPPH_CONTRACT_VERSION', 2 );
-		define( 'FDM_IMPLEMENTATION_API_VERSION', 1 );
+		define( 'FDM_IMPLEMENTATION_API_VERSION', 2 );
 		define( 'FDM_MENU_POST_TYPE', 'fdm-menu' );
 		define( 'FDM_MENUITEM_POST_TYPE', 'fdm-menu-item' );
 		define( 'FDM_ORDER_POST_TYPE', 'fdm-order' );
@@ -100,8 +100,11 @@ class fdmFoodAndDrinkMenu {
 		// Load review ask
 		require_once( FDM_PLUGIN_DIR . '/includes/class-review-ask.php' );
 		new fdmReviewAsk();
-		require_once FDM_PLUGIN_DIR . '/includes/class-black-friday-2026-notice.php';
-		new fdmBlackFriday2026Notice();
+
+		require_once FDM_PLUGIN_DIR . '/includes/class-versioned-option.php';
+		require_once FDM_PLUGIN_DIR . '/includes/class-branch-context.php';
+		require_once FDM_PLUGIN_DIR . '/includes/class-reservation-links.php';
+		new fdmReservationLinks();
 
 		// Load walk-through
 		require_once( FDM_PLUGIN_DIR . '/includes/class-installation-walkthrough.php' );
@@ -124,6 +127,7 @@ class fdmFoodAndDrinkMenu {
 		// Stable serialized identities and history/kernel contracts are shared.
 		require_once FDM_PLUGIN_DIR . '/includes/class-cart-item.php';
 		require_once FDM_PLUGIN_DIR . '/includes/class-order-item.php';
+		require_once FDM_PLUGIN_DIR . '/includes/class-order-event-store.php';
 		require_once FDM_PLUGIN_DIR . '/includes/class-order-manager.php';
 		require_once FDM_PLUGIN_DIR . '/includes/class-order-notification.php';
 		require_once( FDM_PLUGIN_DIR . '/includes/class-export.php' );
@@ -392,7 +396,9 @@ class fdmFoodAndDrinkMenu {
 	function append_to_content( $content ) {
 		global $post;
 
-		if ( !is_main_query() || !in_the_loop() || ( FDM_MENU_POST_TYPE !== $post->post_type && FDM_MENUITEM_POST_TYPE !== $post->post_type ) ) {
+		if ( ! is_main_query() || ! in_the_loop() || ! $post instanceof WP_Post
+			|| ( FDM_MENU_POST_TYPE !== $post->post_type && FDM_MENUITEM_POST_TYPE !== $post->post_type )
+			|| post_password_required( $post ) ) {
 			return $content;
 		}
 

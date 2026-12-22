@@ -24,7 +24,9 @@ class fdmOrderManager {
 	}
 
 	public function schedule_notice_cleanup( $id, $post ) {
-		if ( FDM_ORDER_POST_TYPE === $post->post_type ) wp_schedule_single_event( time() + 1, 'fdm_cleanup_order_notices', array( $id ) );
+		if ( FDM_ORDER_POST_TYPE !== $post->post_type ) return;
+		fdmOrderEventStore::erase( $id );
+		wp_schedule_single_event( time() + 1, 'fdm_cleanup_order_notices', array( $id ) );
 	}
 
 	public function cleanup_order_notices( $id ) {
@@ -53,7 +55,7 @@ class fdmOrderManager {
 		$owner = $this->acquire_transition_lock( $id );
 		if ( ! $owner ) return new WP_Error( 'fdm_order_busy', __( 'This order is being updated. Reload and try again.', 'food-and-drink-menu' ), array( 'status' => 409 ) );
 		try {
-			$this->reconcile_transition( $id, true );
+			if ( ! $this->reconcile_transition( $id, true ) ) return fdmOrderEvents::storage_error();
 			clean_post_cache( $id );
 			$post = get_post( $id );
 			if ( ! $this->is_valid_order_post_object( $post ) ) return new WP_Error( 'fdm_invalid_order', __( 'Invalid order.', 'food-and-drink-menu' ), array( 'status' => 404 ) );
@@ -68,7 +70,7 @@ class fdmOrderManager {
 			// Old app callers are re-read under the lock; they still obey the forward graph.
 			if ( ( null !== $args['expected_status'] && $post->post_status !== $args['expected_status'] )
 				|| ( null !== $args['revision'] && $revision !== (int) $args['revision'] ) ) return $this->transition_conflict( $post, $revision );
-			$graph = array( 'fdm_order_received' => 'fdm_order_accepted', 'fdm_order_accepted' => 'fdm_order_preparing', 'fdm_order_preparing' => 'fdm_order_ready', 'fdm_order_ready' => '' );
+			$graph = array( 'fdm_order_received' => 'fdm_order_accepted', 'fdm_order_accepted' => 'fdm_order_preparing', 'fdm_order_preparing' => 'fdm_order_ready', 'fdm_order_ready' => 'fdm_order_completed', 'fdm_order_completed' => '' );
 			if ( ! isset( $graph[ $post->post_status ], $graph[ $status ] ) ) return new WP_Error( 'fdm_invalid_order_status', __( 'Only received, paid orders can be advanced.', 'food-and-drink-menu' ), array( 'status' => 400 ) );
 			if ( $post->post_status === $status ) return array( 'status_key' => $status, 'revision' => $revision, 'changed' => false );
 			$correction = sanitize_text_field( $args['correction_reason'] );
@@ -78,8 +80,20 @@ class fdmOrderManager {
 			$journal = array( 'request_id' => $args['request_id'], 'from' => $post->post_status, 'to' => $status, 'revision' => $revision + 1,
 				'actor' => $api ? 0 : get_current_user_id(), 'source' => $api ? 'api' : 'admin', 'at' => time(), 'correction_reason' => substr( $correction, 0, 200 ) );
 			if ( ! $this->owns_transition_lock( $id, $owner ) ) return $this->transition_conflict( $post, $revision );
-			update_post_meta( $id, '_fdm_order_transition_pending', $journal );
-			wp_schedule_single_event( time() + 95, 'fdm_reconcile_order_transition', array( $id ) );
+			$intent = fdmOrderEvents::intent( $id, $journal, ! $api && ! empty( $args['legacy_offline_confirmed'] ) );
+			if ( is_wp_error( $intent ) ) return $intent;
+			if ( $intent ) $journal['completion'] = $intent;
+			$cron_args = array( $id );
+			if ( ! wp_next_scheduled( 'fdm_reconcile_order_transition', $cron_args ) &&
+				! wp_schedule_single_event( time() + 95, 'fdm_reconcile_order_transition', $cron_args ) ) return fdmOrderEvents::storage_error();
+			if ( ! $this->owns_transition_lock( $id, $owner ) ) return $this->transition_conflict( $post, $revision );
+			update_post_meta( $id, '_fdm_order_transition_pending', wp_slash( $journal ) );
+			if ( get_post_meta( $id, '_fdm_order_transition_pending', true ) !== $journal ) return fdmOrderEvents::storage_error();
+			if ( isset( $intent['event'] ) && ! fdmOrderEventStore::prepare( $id, $journal, $intent['event'] ) ) {
+				delete_post_meta( $id, '_fdm_order_transition_pending' );
+				return fdmOrderEvents::storage_error();
+			}
+			if ( ! $this->owns_transition_lock( $id, $owner ) ) return $this->transition_conflict( $post, $revision );
 			$result = wp_update_post( array( 'ID' => $id, 'post_status' => $status ), true );
 			// A slow third-party transition listener may outlive the lease. The
 			// next owner/cron repairs the journal; this process must not touch it.
@@ -87,9 +101,11 @@ class fdmOrderManager {
 				clean_post_cache( $id );
 				return $this->transition_conflict( get_post( $id ), (int) get_post_meta( $id, '_fdm_order_status_revision', true ) );
 			}
-			if ( is_wp_error( $result ) ) { delete_post_meta( $id, '_fdm_order_transition_pending' ); return $result; }
-			$this->reconcile_transition( $id, true );
-			do_action( 'fdm_order_transition_committed', $id, $journal );
+			if ( is_wp_error( $result ) ) { $this->reconcile_transition( $id, true ); return $result; }
+			if ( ! $this->reconcile_transition( $id, true ) ) return fdmOrderEvents::storage_error();
+			$public_journal = $journal;
+			unset( $public_journal['completion'] );
+			do_action( 'fdm_order_transition_committed', $id, $public_journal );
 			return array( 'status_key' => $status, 'revision' => $revision + 1, 'changed' => true );
 		} finally { $this->release_transition_lock( $id, $owner ); }
 	}
@@ -127,20 +143,45 @@ class fdmOrderManager {
 	/** Repair committed metadata only: never replay hooks, payments or notifications. */
 	public function reconcile_transition( $id, $locked = false ) {
 		$owner = $locked ? true : $this->acquire_transition_lock( $id );
-		if ( ! $owner ) return;
+		if ( ! $owner ) {
+			if ( ! $locked ) wp_schedule_single_event( time() + 100, 'fdm_reconcile_order_transition', array( $id ) );
+			return false;
+		}
+		$repaired = false;
 		try {
 			$journal = get_post_meta( $id, '_fdm_order_transition_pending', true );
-			if ( ! is_array( $journal ) || empty( $journal['request_id'] ) ) return;
+			if ( ! is_array( $journal ) || empty( $journal['request_id'] ) ) { $repaired = true; return true; }
 			clean_post_cache( $id );
-			if ( get_post_status( $id ) === $journal['to'] ) {
+			$committed = get_post_status( $id ) === $journal['to'];
+			if ( $committed ) {
 				$history = get_post_meta( $id, '_fdm_order_transition_history', true );
 				$history = is_array( $history ) ? $history : array();
-				if ( ! in_array( $journal['request_id'], array_column( $history, 'request_id' ), true ) ) $history[] = $journal;
-				update_post_meta( $id, '_fdm_order_transition_history', array_slice( $history, -50 ) );
-				update_post_meta( $id, '_fdm_order_status_revision', max( (int) get_post_meta( $id, '_fdm_order_status_revision', true ), $journal['revision'] ) );
+				$entry = $journal;
+				unset( $entry['completion'] );
+				if ( ! in_array( $journal['request_id'], array_column( $history, 'request_id' ), true ) ) $history[] = $entry;
+				$history = array_slice( $history, -50 );
+				update_post_meta( $id, '_fdm_order_transition_history', wp_slash( $history ) );
+				if ( get_post_meta( $id, '_fdm_order_transition_history', true ) !== $history ) return false;
+				$revision = max( (int) get_post_meta( $id, '_fdm_order_status_revision', true ), $journal['revision'] );
+				update_post_meta( $id, '_fdm_order_status_revision', $revision );
+				if ( (int) get_post_meta( $id, '_fdm_order_status_revision', true ) !== $revision ) return false;
+				foreach ( array( 'first' => '_fdm_order_first_completion', 'reversed' => '_fdm_order_completion_reversed' ) as $kind => $key ) {
+					if ( ! isset( $journal['completion'][ $kind ] ) ) continue;
+					$value = $journal['completion'][ $kind ];
+					update_post_meta( $id, $key, $value );
+					if ( get_post_meta( $id, $key, true ) !== $value ) return false;
+				}
 			}
+			if ( ! fdmOrderEventStore::reconcile( $id, $journal, $committed ) ) return false;
 			delete_post_meta( $id, '_fdm_order_transition_pending' );
-		} finally { if ( ! $locked ) $this->release_transition_lock( $id, $owner ); }
+			$repaired = ! get_post_meta( $id, '_fdm_order_transition_pending', true );
+			return $repaired;
+		} finally {
+			if ( ! $locked ) {
+				$this->release_transition_lock( $id, $owner );
+				if ( ! $repaired ) wp_schedule_single_event( time() + 15 * MINUTE_IN_SECONDS, 'fdm_reconcile_order_transition', array( $id ) );
+			}
+		}
 	}
 
 	/** One local attempt per committed transition/configuration; remote delivery is not exactly-once. */

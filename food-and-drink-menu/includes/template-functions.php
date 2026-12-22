@@ -15,6 +15,7 @@ function fdm_menu_shortcode( $atts ) {
 	$menu_atts = array(
 		'id' => null,
 		'layout' => 'classic',
+		'branch' => '',
 		'menu_prostyle' => '',
 		'show_title' => false,
 		'show_content' => false,
@@ -98,6 +99,7 @@ function fdm_menu_item_shortcode( $atts ) {
 	$menu_item_atts = array(
 		'id' => null,
 		'layout' => 'classic',
+		'branch' => '',
 		'singular' => true
 	);
 
@@ -279,7 +281,11 @@ function fdm_get_order_statuses() {
 		'fdm_order_ready' => array(
 			'label' => __( 'Ready', 'food-and-drink-menu' ),
 			'value' => 100,
-		)
+		),
+		'fdm_order_completed' => array(
+			'label' => __( 'Completed', 'food-and-drink-menu' ),
+			'value' => 100,
+		),
 	);
 
 	return apply_filters( 'fdm_order_statuses', $order_statuses );

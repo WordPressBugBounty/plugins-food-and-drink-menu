@@ -797,6 +797,13 @@ Click on the following link to accept the order: {accept_link}
 			return false;
 		}
 
+		$repair = $fdm_controller->implementation->feature_repair_message( $section_and_perm_type );
+		if ( '' !== $repair ) {
+			return static function () use ( $repair ) {
+				echo '<p class="fdm-settings-implementation-repair">' . esc_html( $repair ) . '</p>';
+			};
+		}
+
 		$content = '';
 
 		$also_gives_access_to = ( $section_and_perm_type == 'ordering' ? __( 'The premium and ultimate versions also gives you access to all of the following features:', 'food-and-drink-menu' ) : __( 'The premium version also gives you access to the following features:', 'food-and-drink-menu' ) );

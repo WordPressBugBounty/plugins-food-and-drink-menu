@@ -1,59 +1,37 @@
-jQuery(function($){
-	var $deactivateLink = $('#the-list').find('[data-slug="food-and-drink-menu"] span.deactivate a'),
-		$overlay        = $('#fdm-deactivate-survey-restaurant-menu'),
-		$cancelButton   = $('#fdm-deactivation-cancel'),
-		$form           = $overlay.find('form'),
-		formOpen        = false;
-	// Plugin listing table deactivate link.
-	$deactivateLink.on('click', function(event) {
-		event.preventDefault();
-		$overlay.css('display', 'table');
-		formOpen = true;
-		$form.find('.fdm-deactivate-survey-option:first-of-type input[type=radio]').focus();
-	});
-	// Exit the survey without deactivating or submitting the form
-	$cancelButton.on( 'click', function( event ) {
-	 	$overlay.css('display', 'none');
-	 	formOpen = false;
-	});
-	// Survey radio option selected.
-	$form.on('change', 'input[type=radio]', function(event) {
-		event.preventDefault();
-		$form.find('input[type=text], .error').hide();
-		$form.find('.fdm-deactivate-survey-option').removeClass('selected');
-		$(this).closest('.fdm-deactivate-survey-option').addClass('selected').find('input[type=text]').show();
-	});
-	// Survey Skip & Deactivate.
-	$form.on('click', '.fdm-deactivate-survey-deactivate', function(event) {
-		event.preventDefault();
-		location.href = $deactivateLink.attr('href');
-	});
-	// Survey submit.
-	$form.submit(function(event) {
-		event.preventDefault();
-		if (! $form.find('input[type=radio]:checked').val()) {
-			$form.find('.fdm-deactivate-survey-footer').prepend('<span class="error">Please select an option below</span>');
-			return;
-		}
-		var data = {
-			code: $form.find('.selected input[type=radio]').val(),
-			install_time: $form.data('installtime'),
-			reason: $form.find('.selected .fdm-deactivate-survey-option-reason').text(),
-			details: $form.find('.selected input[type=text]').val(),
-			site: fdm_deactivation_data.site_url,
-			plugin: 'Five-Star Restaurant Menu'
-		}
-		var submitSurvey = $.post('https://www.fivestarplugins.com/key-check/Deactivation_Surveys.php', data);
-		submitSurvey.always(function() {
-			location.href = $deactivateLink.attr('href');
+(function () {
+	'use strict';
+	const dialog = document.getElementById('fdm-deactivate-survey-restaurant-menu');
+	if (!dialog || typeof dialog.showModal !== 'function') return;
+	const deactivate = document.getElementById('fdm-feedback-deactivate');
+	const reason = document.getElementById('fdm-feedback-reason');
+	const details = document.getElementById('fdm-feedback-text');
+	const preview = document.getElementById('fdm-feedback-preview');
+	let opener;
+
+	document.querySelectorAll('#the-list [data-plugin] span.deactivate a').forEach(function (link) {
+		// WordPress may use the display name as the row slug when update metadata is absent.
+		if (link.closest('[data-plugin]').dataset.plugin !== dialog.dataset.plugin) return;
+		link.addEventListener('click', function (event) {
+			if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return;
+			try {
+				deactivate.href = link.href;
+				dialog.showModal();
+			} catch (error) {
+				return; // Preserve WordPress's original deactivation when a dialog cannot open.
+			}
+			event.preventDefault();
+			opener = link;
 		});
 	});
-	// Exit key closes survey when open.
-	$(document).keyup(function(event) {
-		if (27 === event.keyCode && formOpen) {
-			$overlay.hide();
-			formOpen = false;
-			$deactivateLink.focus();
-		}
+	document.getElementById('fdm-feedback-copy').addEventListener('click', function () {
+		preview.value = ['Five Star Restaurant Menu', reason.value ? reason.options[reason.selectedIndex].text : '', details.value.trim()].filter(Boolean).join('\n');
+		document.getElementById('fdm-feedback-preview-wrap').hidden = false;
+		preview.focus();
+		preview.select();
 	});
-});
+	dialog.addEventListener('close', function () {
+		dialog.querySelector('form').reset();
+		document.getElementById('fdm-feedback-preview-wrap').hidden = true;
+		if (opener) opener.focus();
+	});
+}());

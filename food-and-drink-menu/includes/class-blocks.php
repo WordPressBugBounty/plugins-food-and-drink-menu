@@ -174,7 +174,9 @@ class fdmBlocks {
 	 */
 	public function render_menu( $attributes ) {
 		$id = !empty( $attributes['id'] ) ? absint( $attributes['id'] ) : 0;
-		return !$id ? ' ' : do_shortcode('[fdm-menu id='  . $id . ']');
+		$branch = $attributes['branch'] ?? '';
+		$hint = fdmBranchContext::is_id( $branch ) ? ' branch="' . $branch . '"' : '';
+		return ! $id ? ' ' : do_shortcode( '[fdm-menu id=' . $id . $hint . ']' );
 	}
 
 	/**

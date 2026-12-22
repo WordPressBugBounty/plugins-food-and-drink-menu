@@ -160,6 +160,9 @@ class fdmViewSection extends fdmView {
 		// We go ahead and store all the posts data now to save on db calls
 		$this->items = array();
 		foreach( $item_posts as $item ) {
+			if ( post_password_required( $item ) ) {
+				continue;
+			}
 			$item = new fdmViewItem(
 				array(
 					'id' => $item->ID,

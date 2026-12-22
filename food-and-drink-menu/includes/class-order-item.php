@@ -214,7 +214,7 @@ class fdmOrderItem {
 		return apply_filters( 'get_the_date', $date );
 	}
 
-	public function save_order_post( $payment_transition = false ) {
+	public function save_order_post( $payment_transition = false, $defer_status = false, $acceptance = array() ) {
 		global $fdm_controller;
 		if ( ! $fdm_controller->permissions->can_execute( 'ordering' ) ) return new WP_Error( 'fdm_ordering_suspended', __( 'Ordering is currently unavailable.', 'food-and-drink-menu' ) );
 		if ( isset( $this->id ) && FDM_ORDER_POST_TYPE !== get_post_type( $this->id ) ) return new WP_Error( 'fdm_invalid_order' );
@@ -231,7 +231,8 @@ class fdmOrderItem {
 			$post['ID'] = $this->id;
 			if ( $payment_transition ) $post['post_status'] = $this->post_status;
 
-			$this->save_order_post_meta();
+			$saved_meta = $this->save_order_post_meta();
+			if ( is_wp_error( $saved_meta ) ) return $saved_meta;
 
 			return wp_update_post( $post, true );
 		}
@@ -248,23 +249,26 @@ class fdmOrderItem {
 				return $post_id;
 			}
 
-			if ( $post_id ) { 
-				
-				$this->id = $post_id;
-	
-				$this->save_order_post_meta(); 
+			if ( ! $post_id ) return new WP_Error( 'fdm_order_insert_failed' );
+			$this->id = $post_id;
+			$saved_meta = $this->save_order_post_meta( $acceptance );
+			if ( is_wp_error( $saved_meta ) ) {
+				wp_delete_post( $post_id, true );
+				return $saved_meta;
 			}
-
-			$args = array(
-				'ID'          => $this->id,
-				'post_status' => $this->post_status
-			);
-
-			return wp_update_post( $args, true );
+			return $defer_status ? $post_id : $this->finalize_new_order();
 		}
 	}
 
-	public function save_order_post_meta() {
+	public function finalize_new_order() {
+		global $fdm_controller;
+		if ( ! $fdm_controller->permissions->can_execute( 'ordering' ) ) return new WP_Error( 'fdm_ordering_suspended' );
+		if ( 'draft' === $this->post_status ) return $this->id;
+		if ( FDM_ORDER_POST_TYPE !== get_post_type( $this->id ) || 'draft' !== get_post_status( $this->id ) ) return new WP_Error( 'fdm_invalid_order' );
+		return wp_update_post( array( 'ID' => $this->id, 'post_status' => $this->post_status ), true );
+	}
+
+	public function save_order_post_meta( $acceptance = array() ) {
 		global $fdm_controller;
 		if ( ! $fdm_controller->permissions->can_execute( 'ordering' ) ) return new WP_Error( 'fdm_ordering_suspended' );
 		if ( ! isset( $this->id ) || FDM_ORDER_POST_TYPE !== get_post_type( $this->id ) ) return new WP_Error( 'fdm_invalid_order' );
@@ -298,8 +302,26 @@ class fdmOrderItem {
 		);
 
 		$postmeta = apply_filters( 'fdm_insert_order_metadata', $postmeta, $this );
+		if ( ! is_array( $postmeta ) ) return new WP_Error( 'fdm_order_metadata' );
+		$stored = get_post_meta( $this->id, 'order_data', true );
+		$immutable = is_array( $stored ) ? $stored : $acceptance;
+		foreach ( array( 'branch_snapshot_version', 'branch_id', 'branch_label', 'branch_config_revision', 'routing_snapshot', 'payment_context_version', 'accepted_payment_path' ) as $key ) {
+			unset( $postmeta[ $key ] );
+			if ( array_key_exists( $key, $immutable ) ) $postmeta[ $key ] = $immutable[ $key ];
+		}
 
-		update_post_meta( $this->id, 'order_data', $postmeta );
+		update_post_meta( $this->id, 'order_data', wp_slash( $postmeta ) );
+		if ( get_post_meta( $this->id, 'order_data', true ) !== $postmeta ) return new WP_Error( 'fdm_order_metadata' );
+		if ( ! is_array( $stored ) && ! empty( $acceptance['pending_checkout_session'] ) ) {
+			update_post_meta( $this->id, '_fdm_pending_checkout_session', $acceptance['pending_checkout_session'] );
+			if ( get_post_meta( $this->id, '_fdm_pending_checkout_session', true ) !== $acceptance['pending_checkout_session'] ) return new WP_Error( 'fdm_order_checkout_session' );
+		}
+		$branch = fdmBranchContext::order_projection( $postmeta );
+		if ( $branch ) {
+			update_post_meta( $this->id, '_fdm_order_branch_id', $branch['id'] );
+			if ( get_post_meta( $this->id, '_fdm_order_branch_id', true ) !== $branch['id'] ) return new WP_Error( 'fdm_order_branch_projection' );
+		}
+		return true;
 	}
 
 	public function set_order_items( $items ) {

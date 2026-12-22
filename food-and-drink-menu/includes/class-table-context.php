@@ -16,6 +16,8 @@ class fdmTableContext {
 		add_action( 'template_redirect', array( $this, 'receive_context' ), 1 );
 		add_action( 'admin_menu', array( $this, 'add_settings_page' ) );
 		add_action( 'admin_post_fdm_save_tables', array( $this, 'save_tables' ) );
+		add_action( 'wp_ajax_fdm_clear_table_context', array( $this, 'clear_for_checkout' ) );
+		add_action( 'wp_ajax_nopriv_fdm_clear_table_context', array( $this, 'clear_for_checkout' ) );
 	}
 	public function table_url( $table ) {
 		$worker = $this->worker();
@@ -37,16 +39,23 @@ class fdmTableContext {
 		if ( ! $worker ) { return false; }
 		return $worker->current(  );
 	}
-	public function checkout_snapshot( $permalink, $items ) {
+	public function checkout_snapshot( $permalink, $items, $branch = '', $menu = 0 ) {
 		$worker = $this->worker();
 		if ( ! $worker ) { return new WP_Error( 'fdm_implementation_unavailable', __( 'Table ordering is temporarily unavailable.', 'food-and-drink-menu' ) ); }
-		return $worker->checkout_snapshot( $permalink, $items );
+		return $worker->checkout_snapshot( $permalink, $items, $branch, $menu );
 	}
 	public function unavailable() {
 		$worker = $this->worker();
 		if ( ! $worker ) { return $this->invalid_entry || isset( $_COOKIE[ self::COOKIE ] ); }
 		return $worker->unavailable(  );
 	}
+	public function clear_for_checkout() {
+		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) wp_send_json_error( null, 405 );
+		check_ajax_referer( 'fdm_clear_table_context' );
+		$this->clear();
+		wp_send_json_success();
+	}
+
 	public function clear() {
 		setcookie( self::COOKIE, '', array( 'expires' => time() - 3600, 'path' => COOKIEPATH ?: '/', 'secure' => is_ssl(), 'httponly' => true, 'samesite' => 'Lax' ) );
 		unset( $_COOKIE[ self::COOKIE ] );
@@ -66,8 +75,14 @@ class fdmTableContext {
 		return $worker->save_configuration( $rows, $enabled );
 	}
 	public function render_settings() {
+		global $fdm_controller;
 		$worker = $this->worker();
-		if ( ! $worker ) { echo '<div class="wrap"><h1>' . esc_html__( 'Table ordering', 'food-and-drink-menu' ) . '</h1><p>' . esc_html__( 'Table ordering requires verified paid access and a compatible FSP Premium Helper. Saved tables have been preserved.', 'food-and-drink-menu' ) . '</p></div>'; return; }
+		if ( ! $worker ) {
+			$repair = $fdm_controller->implementation->feature_repair_message( 'ordering' );
+			$message = $repair ?: __( 'Table ordering requires verified paid access and a compatible FSP Premium Helper. Saved tables have been preserved.', 'food-and-drink-menu' );
+			echo '<div class="wrap"><h1>' . esc_html__( 'Table ordering', 'food-and-drink-menu' ) . '</h1><p>' . esc_html( $message ) . '</p></div>';
+			return;
+		}
 		return $worker->render_settings(  );
 	}
 

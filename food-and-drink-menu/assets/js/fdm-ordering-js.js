@@ -1,5 +1,37 @@
 /* Shared compatibility functions and retained Ultimate payment/options. */
 var cart_location = typeof fdm_ordering_data !== 'undefined' ? fdm_ordering_data.cart_location : '';
+function fdm_get_order_branch() {
+	var selected = jQuery( '#fdm-checkout-branch option:selected' );
+	return { id: selected.val() || '', menu: selected.attr( 'data-menu-id' ) || '', revision: jQuery( '#fdm-checkout-branch' ).attr( 'data-revision' ) || '' };
+}
+
+jQuery(function ($) {
+	var activeBranchReview;
+	$(document).on('change', '#fdm-checkout-branch', function () {
+		var select = $(this), selection = fdm_get_order_branch(), message = $('#fdm-checkout-branch-message');
+		if (activeBranchReview) activeBranchReview.abort();
+		if (!selection.id) return;
+		message.text(select.attr('data-wait'));
+		activeBranchReview = $.post(select.attr('data-ajax'), {
+			action: 'fdm_review_branch', _ajax_nonce: select.attr('data-nonce'),
+			branch_id: selection.id, menu: selection.menu, revision: selection.revision,
+			permalink: select.attr('data-permalink'), fulfillment: fdm_get_fulfillment_mode(),
+			tip: $('.fdm-tip-amount').val() || '0', discount: $('.fdm-discount-code').val() || ''
+		}).done(function (response) {
+			message.text(response.data || select.attr('data-failed'));
+		}).fail(function (request, status) {
+			if (status !== 'abort') message.text(request.responseJSON && request.responseJSON.data || select.attr('data-failed'));
+		});
+	});
+	$(document).on('click', '#fdm-clear-branch-table', function () {
+		var button = $(this);
+		button.prop('disabled', true);
+		$.post(button.attr('data-url'), { action: 'fdm_clear_table_context', _ajax_nonce: button.attr('data-nonce') })
+			.done(function (response) { if (response.success) window.location.reload(); })
+			.always(function () { button.prop('disabled', false); });
+	});
+});
+
 function fdm_get_fulfillment_mode() {
 	return jQuery( 'input[name="fdm-fulfillment-mode"]' ).val() || jQuery( 'input[name="fdm-delivery-toggle"]:checked' ).val() || ( jQuery( 'input[name="fdm-delivery-toggle"]' ).length ? '' : 'pickup' );
 }
@@ -170,6 +202,9 @@ jQuery(document).ready(function() {
 
 		var data = jQuery.param({
 			permalink: permalink,
+			branch_id: fdm_get_order_branch().id,
+			branch_menu_id: fdm_get_order_branch().menu,
+			branch_revision: fdm_get_order_branch().revision,
 			name: name,
 			email: email,
 			phone: phone,

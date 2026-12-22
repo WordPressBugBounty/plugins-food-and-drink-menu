@@ -866,10 +866,16 @@ class fdmOrderPayments {
 	}
 
 	private function is_payable_order( $order ) {
-		return $order instanceof fdmOrderItem
-			&& ! empty( $order->id )
-			&& FDM_ORDER_POST_TYPE === get_post_type( $order->id )
-			&& 'draft' === get_post_status( $order->id );
+		if ( ! $order instanceof fdmOrderItem || empty( $order->id ) || FDM_ORDER_POST_TYPE !== get_post_type( $order->id ) || 'draft' !== get_post_status( $order->id ) ) return false;
+		$data = get_post_meta( $order->id, 'order_data', true );
+		// Historical gateway drafts predate this context. New drafts must
+		// explicitly be accepted for online payment, not merely be drafts.
+		if ( 1 !== ( $data['payment_context_version'] ?? null ) ) return true;
+		if ( 'online' !== ( $data['accepted_payment_path'] ?? '' ) ) return false;
+		if ( ! array_key_exists( 'branch_snapshot_version', $data ) ) return true;
+		$branch = fdmBranchContext::order_projection( $data );
+		return $branch && $branch['id'] === get_post_meta( $order->id, '_fdm_order_branch_id', true )
+			&& '' !== get_post_meta( $order->id, '_fdm_pending_checkout_session', true );
 	}
 
 	public function get_order_currency( $order ) {

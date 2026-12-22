@@ -82,7 +82,12 @@ class fdmViewMenu extends fdmView {
 	 */
 	public function get_menu_post() {
 
-		$this->get_this_post();
+		if ( empty( $this->post ) ) {
+			$this->get_this_post();
+		}
+		if ( empty( $this->post ) || post_password_required( $this->post ) ) {
+			return;
+		}
 
 		if ( $this->show_title || $this->show_content ) {
 
@@ -156,6 +161,14 @@ class fdmViewMenu extends fdmView {
 			return;
 		}
 
+		$this->get_this_post();
+		if ( empty( $this->post ) ) {
+			return;
+		}
+		if ( post_password_required( $this->post ) ) {
+			return get_the_password_form( $this->post );
+		}
+
 		$this->get_groups();
 		if ( !count( $this->groups ) ) {
 			return;
@@ -184,6 +197,21 @@ class fdmViewMenu extends fdmView {
 		if ( $template ) {
 			// Own the instance boundary here so existing theme templates inherit it too.
 			echo '<div class="fdm-menu-instance" data-fdm-instance="' . esc_attr( $this->render_instance_id ) . '">';
+			$fdm_branches = fdmBranchContext::for_menu( $this->id );
+			$branch_hint = $this->branch;
+			if ( ! $branch_hint && isset( $_GET['fdm_menu'], $_GET['fdm_branch'] ) && is_string( $_GET['fdm_menu'] ) && absint( $_GET['fdm_menu'] ) === (int) $this->id && is_string( $_GET['fdm_branch'] ) ) {
+				$branch_hint = wp_unslash( $_GET['fdm_branch'] );
+			}
+			if ( ! fdmBranchContext::is_id( $branch_hint ) || ! isset( $fdm_branches[ $branch_hint ] ) ) $branch_hint = '';
+			if ( $fdm_branches ) {
+				echo '<ul class="fdm-menu-branch-labels" aria-label="' . esc_attr__( 'Menu locations', 'food-and-drink-menu' ) . '">';
+				foreach ( $fdm_branches as $fdm_branch_id => $fdm_branch_label ) {
+					if ( $branch_hint && $branch_hint !== $fdm_branch_id ) continue;
+					echo '<li>' . esc_html( $fdm_branch_label ) . '</li>';
+				}
+				echo '</ul>';
+			}
+			fdmReservationLinks::render( $this->id, $branch_hint );
 			if ( $fdm_controller->table_context->unavailable() ) echo '<p role="alert">' . esc_html__( 'Table ordering is unavailable. Choose pickup or delivery if ordering is enabled.', 'food-and-drink-menu' ) . '</p>';
 			include( $template );
 			echo '</div>';

@@ -34,12 +34,17 @@ class fdmStructuredData {
 
 	public function get_menu( $menu_id ) {
 		$menu = get_post( $menu_id );
-		if ( ! $menu || FDM_MENU_POST_TYPE !== $menu->post_type ) return null;
+		if ( ! $menu || FDM_MENU_POST_TYPE !== $menu->post_type || post_password_required( $menu ) ) return null;
 		$section_ids = array();
 		foreach ( array( 'one', 'two' ) as $column ) {
 			$section_ids = array_merge( $section_ids, array_map( 'absint', array_filter( explode( ',', (string) get_post_meta( $menu_id, 'fdm_menu_column_' . $column, true ) ) ) ) );
 		}
 		$data = array( 'version' => self::VERSION, 'resource_id' => (int) $menu_id, 'permalink' => get_permalink( $menu_id ), 'section_ids' => array_values( array_unique( array_filter( $section_ids ) ) ) );
+		$branches = fdmBranchContext::for_menu( $menu_id );
+		if ( $branches ) {
+			$data['branches'] = array( 'version' => 1, 'locations' => array() );
+			foreach ( $branches as $id => $label ) $data['branches']['locations'][] = array( 'id' => $id, 'label' => $label );
+		}
 		return apply_filters( 'fdm_structured_menu_data', $data, $menu );
 	}
 
@@ -53,7 +58,7 @@ class fdmStructuredData {
 	public function get_item( $item_id ) {
 		global $fdm_controller;
 		$post = get_post( $item_id );
-		if ( ! $post || FDM_MENUITEM_POST_TYPE !== $post->post_type ) return null;
+		if ( ! $post || FDM_MENUITEM_POST_TYPE !== $post->post_type || post_password_required( $post ) ) return null;
 
 		$prices = array();
 		foreach ( (array) get_post_meta( $item_id, 'fdm_item_price' ) as $index => $display ) {
@@ -89,6 +94,7 @@ class fdmStructuredData {
 			if ( $section->image_url ) $section_schema['image'] = $section->image_url;
 			foreach ( $section->items as $item ) {
 				$canonical = $this->get_item( $item->id );
+				if ( null === $canonical ) continue;
 				$item_schema = array( '@type' => 'MenuItem', 'name' => $item->title, 'description' => $this->clean_description( $item->content ), 'offers' => array() );
 				if ( $item->image ) $item_schema['image'] = $item->image;
 				$offer_entries = $canonical['prices'];

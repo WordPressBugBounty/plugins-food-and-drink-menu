@@ -280,6 +280,7 @@ class fdmInstallationWalkthrough {
 						<div class='fdm-welcome-screen-add-menu-page-button'><?php _e('Create Page', 'food-and-drink-menu'); ?></div>
 					</div>
 					<div class="fdm-welcome-clear"></div>
+					<p><a href="<?php echo esc_url( fdmReservationLinks::admin_url() ); ?>"><?php esc_html_e( 'Optional: connect a reservation page', 'food-and-drink-menu' ); ?></a></p>
 					<div class='fdm-welcome-screen-previous-button' data-previousaction='create_menu'><?php _e('Previous Step', 'food-and-drink-menu'); ?></div>
 					<div class='fdm-welcome-screen-finish-button'><a href='edit.php?post_type=fdm-menu'><?php _e('Finish', 'food-and-drink-menu'); ?></a></div>
 					<div class='clear'></div>

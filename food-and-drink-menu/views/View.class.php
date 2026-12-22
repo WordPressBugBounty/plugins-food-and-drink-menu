@@ -7,6 +7,9 @@
  */
 class fdmView extends fdmBase {
 
+	/** Optional branch hint supplied by a shortcode or block. */
+	public $branch = '';
+
 	/**
 	 * Post type to render
 	 */

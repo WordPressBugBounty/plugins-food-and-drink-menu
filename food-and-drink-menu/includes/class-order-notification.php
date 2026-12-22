@@ -90,7 +90,9 @@ abstract class fdmOrderNotification {
 
 		$custom_fields_HTML = $this->get_custom_fields_html();
 		
+		$branch = fdmBranchContext::order_projection( get_post_meta( $this->order->id, 'order_data', true ) );
 		$template_tags = array(
+			'{branch_label}' => esc_html( $branch['label'] ?? '' ),
 			'{order_number}'    => $this->order->ID,
 			'{fulfillment_mode}' => $this->order->fulfillment_mode,
 			'{table_label}' => esc_html( $this->order->table_label ),

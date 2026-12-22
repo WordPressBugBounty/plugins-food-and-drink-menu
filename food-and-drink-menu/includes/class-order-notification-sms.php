@@ -64,7 +64,7 @@ class fdmOrderNotificationSMS extends fdmOrderNotification {
 	public function set_phone_number() {
 		global $fdm_controller;
 
-		if ( $this->target == 'admin' ) { $phone_number = $fdm_controller->settings->get_setting( 'admin-sms-phone-number' ); }
+		if ( $this->target == 'admin' ) { $phone_number = fdmBranchContext::routing_for_order( $this->order, 'sms', $fdm_controller->settings->get_setting( 'admin-sms-phone-number' ) ); }
 		else { $phone_number = $this->order->phone; }
 
 		$this->phone_number = apply_filters( 'fdm_notification_sms_phone_number', $phone_number, $this );
